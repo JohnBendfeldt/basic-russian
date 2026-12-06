@@ -12,10 +12,10 @@
 
 const fs = require('fs');
 const path = require('path');
-const { exec } = require('child_process');
+const { execFile } = require('child_process');
 const util = require('util');
 
-const execPromise = util.promisify(exec);
+const execFilePromise = util.promisify(execFile);
 
 // Try to load actual content from russianData.json
 let russianDataContent = {};
@@ -164,9 +164,15 @@ const sanitizeFilename = (filename) => {
 const generateAudioFile = async (outputPath, frequency = 440, duration = 500) => {
   try {
     // Try to use ffmpeg if available
-    await execPromise('ffmpeg -version');
-    const command = `ffmpeg -f lavfi -i "sine=frequency=${frequency}:duration=${duration/1000}:sample_rate=44100" -c:a libmp3lame -q:a 2 "${outputPath}" -y`;
-    await execPromise(command);
+    await execFilePromise('ffmpeg', ['-version']);
+    await execFilePromise('ffmpeg', [
+      '-f', 'lavfi',
+      '-i', `sine=frequency=${Number(frequency)}:duration=${Number(duration) / 1000}:sample_rate=44100`,
+      '-c:a', 'libmp3lame',
+      '-q:a', '2',
+      outputPath,
+      '-y',
+    ]);
     console.log(`Generated audio: ${outputPath}`);
   } catch (error) {
     console.log(`Could not use ffmpeg (${error.message}), using fallback method`);

@@ -12,8 +12,8 @@
   },
   "overrides": {
     "serialize-javascript": "^7.1.4",
-    "minimatch": "^11.0.4",
-    "glob": "^14.0.3",
+    "minimatch": "^11.0.10",
+    "glob": "^14.0.7",
     "deepmerge": "$deepmerge"
   },
   "scripts": {
