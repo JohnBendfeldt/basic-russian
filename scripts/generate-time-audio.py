@@ -44,9 +44,12 @@ def parse_time_phrases():
 
 
 def get_audio_filename(russian_text: str) -> str:
-    """Matches the exact filename logic in PronunciationButton.tsx"""
-    clean_text = re.sub(r"[?.,!]", "", russian_text).strip().lower()
-    return re.sub(r"\s+", "_", clean_text) + ".mp3"
+    """Matches the exact filename logic in PronunciationButton.tsx with path-traversal sanitization"""
+    clean_text = re.sub(r"[?.,!/\\]", "", russian_text).strip().lower()
+    slug = re.sub(r"\s+", "_", clean_text).strip(".")
+    if not slug or ".." in slug:
+        raise ValueError(f"Unsafe audio filename derived from text: {russian_text!r}")
+    return slug + ".mp3"
 
 
 async def generate_phrase_audio(sem, phrase: str, out_path: Path, force: bool = False):
@@ -76,9 +79,12 @@ async def main():
 
     sem = asyncio.Semaphore(4)
     tasks = []
+    resolved_output_dir = OUTPUT_DIR.resolve()
     for phrase in phrases:
         filename = get_audio_filename(phrase)
-        out_path = OUTPUT_DIR / filename
+        out_path = (resolved_output_dir / filename).resolve()
+        if out_path.parent != resolved_output_dir:
+            raise ValueError(f"Refusing to write outside {resolved_output_dir}: {out_path}")
         tasks.append(generate_phrase_audio(sem, phrase, out_path, force=force))
 
     results = await asyncio.gather(*tasks)

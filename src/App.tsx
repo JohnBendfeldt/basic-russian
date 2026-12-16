@@ -9,6 +9,7 @@ import BottomNavigation from './components/BottomNavigation';
 import UserMenu from './components/UserMenu';
 import PrivacyPolicy from './components/PrivacyPolicy';
 import TermsOfService from './components/TermsOfService';
+import ErrorBoundary from './components/ErrorBoundary';
 import russianData from './data/russianData';
 import { initVoices, cancelAllSpeech } from './utils/speech';
 
@@ -360,7 +361,7 @@ const App: React.FC = () => {
       </header>
       
       <main id="main-content" tabIndex={-1}>
-        {renderActiveSection()}
+        <ErrorBoundary>{renderActiveSection()}</ErrorBoundary>
       </main>
       
       <BottomNavigation 
@@ -387,6 +388,33 @@ const App: React.FC = () => {
             className="footer-link"
           >
             Basic Language School
+          </a>{' '}
+          ·{' '}
+          <a
+            href="https://basiclanguage.school/learn/ru/grammar"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="footer-link"
+          >
+            Russian Grammar
+          </a>{' '}
+          ·{' '}
+          <a
+            href="https://basicenglish.school"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="footer-link"
+          >
+            Basic English
+          </a>{' '}
+          ·{' '}
+          <a
+            href="https://basicfrench.org"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="footer-link"
+          >
+            Basic French
           </a>{' '}
           ·{' '}
           <a

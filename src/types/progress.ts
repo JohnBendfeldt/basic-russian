@@ -2,7 +2,7 @@
  * Types for user authentication, quiz history, and spaced-repetition word progress.
  */
 
-export type AuthProviderType = 'google' | 'azure' | 'guest';
+export type AuthProviderType = 'google' | 'azure' | 'github' | 'guest';
 
 export interface UserProfile {
   id: string;
@@ -30,6 +30,7 @@ export interface WordProgress {
   wordId: string; // unique identifier e.g. "alphabet-А" or "phrases-Привет"
   prompt: string;
   answer: string;
+  target?: string;
   timesCorrect: number;
   timesIncorrect: number;
   lastTestedAt: string;

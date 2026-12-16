@@ -2,23 +2,24 @@ name: Dependabot auto-merge
 
 on: pull_request
 
-permissions:
-  contents: write
-  pull-requests: write
+permissions: {}
 
 jobs:
   automerge:
-    name: Auto-merge Dependabot minor/patch
+    name: Auto-merge Dependabot npm minor/patch
     runs-on: ubuntu-latest
-    if: github.actor == 'dependabot[bot]'
+    permissions:
+      contents: write
+      pull-requests: write
+    if: github.actor == 'dependabot[bot]' && github.event.pull_request.user.login == 'dependabot[bot]'
     steps:
       - name: Fetch Dependabot metadata
         id: meta
-        uses: dependabot/fetch-metadata@v3
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
-      - name: Enable auto-merge (non-major only)
-        if: steps.meta.outputs.update-type != 'version-update:semver-major' && !contains(github.head_ref, '/major-')
+      - name: Enable auto-merge (npm non-major only)
+        if: steps.meta.outputs.package-ecosystem == 'npm' && steps.meta.outputs.update-type != 'version-update:semver-major' && !contains(github.head_ref, '/major-')
         run: gh pr merge --auto --squash "$PR_URL"
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}

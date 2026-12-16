@@ -2,6 +2,9 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ProgressService } from '../services/progressService';
+import { isSafeHttpsUrl } from '../services/supabaseClient';
+import { getLocalAudioUrl, normalizeAudioKey } from '../data/audioManifest';
+import { levenshteinDistance } from '../components/Quiz';
 
 const ROOT_DIR = path.resolve(__dirname, '../..');
 
@@ -10,13 +13,15 @@ describe('Security Headers, CSP, HTML Script-Injection & PostgreSQL RLS Regressi
   const schemaSql = fs.readFileSync(path.join(ROOT_DIR, 'docs/schema.sql'), 'utf-8');
   const pkgJson = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf-8'));
 
-  it('enforces pre-deploy test gating, OWASP security headers, and strict script-src CSP in netlify.toml', () => {
+  it('enforces pre-deploy test gating, OWASP security headers, CORP, and strict script-src CSP in netlify.toml', () => {
     expect(netlifyToml).toContain('command = "npm test && npm run build"');
     expect(netlifyToml).toContain('X-Frame-Options = "DENY"');
     expect(netlifyToml).toContain('X-Content-Type-Options = "nosniff"');
     expect(netlifyToml).toContain('Cross-Origin-Opener-Policy = "same-origin-allow-popups"');
+    expect(netlifyToml).toContain('Cross-Origin-Resource-Policy = "same-origin"');
+    expect(netlifyToml).toContain('Cross-Origin-Resource-Policy = "cross-origin"');
     expect(netlifyToml).toContain('Referrer-Policy = "strict-origin-when-cross-origin"');
-    expect(netlifyToml).toContain('Strict-Transport-Security = "max-age=31536000; includeSubDomains; preload"');
+    expect(netlifyToml).toContain('Strict-Transport-Security = "max-age=63072000; includeSubDomains; preload"');
 
     const cspMatch = netlifyToml.match(/Content-Security-Policy\s*=\s*"([^"]+)"/);
     expect(cspMatch).not.toBeNull();
@@ -27,6 +32,7 @@ describe('Security Headers, CSP, HTML Script-Injection & PostgreSQL RLS Regressi
     expect(csp).toContain("worker-src 'self'");
     expect(csp).toContain("manifest-src 'self'");
     expect(csp).toContain("object-src 'none'");
+    expect(csp).toContain("frame-src 'none'");
     expect(csp).toContain("base-uri 'self'");
     expect(csp).toContain("frame-ancestors 'none'");
     expect(csp).toContain('upgrade-insecure-requests');
@@ -34,6 +40,11 @@ describe('Security Headers, CSP, HTML Script-Injection & PostgreSQL RLS Regressi
     const scriptSrc = csp.split(';').find((d) => d.trim().startsWith('script-src')) || '';
     expect(scriptSrc).not.toContain("'unsafe-inline'");
     expect(scriptSrc).not.toContain("'unsafe-eval'");
+
+    const connectSrc = csp.split(';').find((d) => d.trim().startsWith('connect-src')) || '';
+    expect(connectSrc).not.toContain('accounts.google.com');
+    expect(connectSrc).not.toContain('login.microsoftonline.com');
+    expect(connectSrc).not.toContain('github.com');
   });
 
   it('ensures no HTML entry points contain executable inline <script> blocks that would violate strict CSP', () => {
@@ -55,8 +66,9 @@ describe('Security Headers, CSP, HTML Script-Injection & PostgreSQL RLS Regressi
     }
   });
 
-  it('enforces Row Level Security, anon privilege revocation, and CHECK constraints in docs/schema.sql', () => {
+  it('enforces Row Level Security, PUBLIC/anon privilege revocation, and CHECK constraints in docs/schema.sql', () => {
     for (const table of ['quiz_sessions', 'word_progress']) {
+      expect(schemaSql).toContain(`REVOKE ALL ON public.${table} FROM PUBLIC, authenticated;`);
       expect(schemaSql).toContain(`REVOKE ALL ON public.${table} FROM anon;`);
       expect(schemaSql).toContain(`ALTER TABLE public.${table} ENABLE ROW LEVEL SECURITY;`);
     }
@@ -65,6 +77,8 @@ describe('Security Headers, CSP, HTML Script-Injection & PostgreSQL RLS Regressi
     expect(schemaSql).toContain('WITH CHECK (auth.uid() = user_id)');
     expect(schemaSql).toContain('CHECK (score >= 0 AND score <= total_questions)');
     expect(schemaSql).toContain('CHECK (mastery_level BETWEEN 0 AND 5)');
+    expect(schemaSql).toContain('CHECK (times_correct BETWEEN 0 AND 1000000)');
+    expect(schemaSql).toContain("language_id ~ '^[a-z]{2,5}$'");
   });
 
   it('stays pinned to React 19.3+ and TypeScript 5.9+ with valid PWA manifest', () => {
@@ -87,6 +101,20 @@ describe('Security Headers, CSP, HTML Script-Injection & PostgreSQL RLS Regressi
       const indexTsx = fs.readFileSync(path.join(ROOT_DIR, 'src/index.tsx'), 'utf-8');
       expect(indexTsx).not.toContain('window.location.reload');
       expect(indexTsx).not.toContain('controllerchange');
+    });
+
+    it('rejects credentialed and control-character HTTPS URLs in isSafeHttpsUrl', () => {
+      expect(isSafeHttpsUrl('https://user:pass@auth.basiclanguage.school')).toBe(false);
+      expect(isSafeHttpsUrl('https://auth.basiclanguage.school/\nfoo')).toBe(false);
+    });
+
+    it('guards audioManifest lookups against Object.prototype keys and bounds 20,000-character inputs', () => {
+      for (const protoKey of ['constructor', 'toString', '__proto__', 'valueOf', 'hasOwnProperty']) {
+        expect(getLocalAudioUrl(protoKey)).toBeNull();
+        expect(getLocalAudioUrl('привет', protoKey)).toBe('/audio/phrases/привет.mp3');
+      }
+      expect(normalizeAudioKey('('.repeat(20000)).length).toBeLessThanOrEqual(500);
+      expect(levenshteinDistance('a'.repeat(20000), 'b'.repeat(20000))).toBe(250);
     });
 
     it('sanitizes unsafe localStorage keys, arrays, and out-of-range metrics in ProgressService', async () => {

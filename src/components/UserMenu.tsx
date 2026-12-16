@@ -120,7 +120,21 @@ export const UserMenu: React.FC<UserMenuProps> = ({ onNavigate, initialUser = nu
     setCurrentUser(null);
   };
 
-  const provider = currentUser?.app_metadata?.provider;
+  const resolveActiveProvider = (user: any): string | undefined => {
+    const identities = Array.isArray(user?.identities) ? user.identities : [];
+    if (identities.length > 0) {
+      let latest = identities[0];
+      for (const id of identities) {
+        const latestTs = Date.parse(latest?.last_sign_in_at || latest?.updated_at || '') || 0;
+        const idTs = Date.parse(id?.last_sign_in_at || id?.updated_at || '') || 0;
+        if (idTs > latestTs) latest = id;
+      }
+      if (latest?.provider) return latest.provider;
+    }
+    return user?.app_metadata?.provider;
+  };
+
+  const provider = resolveActiveProvider(currentUser);
   const displayName = currentUser?.user_metadata?.full_name || currentUser?.email?.split('@')[0] || 'User';
   const avatarUrl = isSafeHttpsUrl(currentUser?.user_metadata?.avatar_url)
     ? currentUser.user_metadata.avatar_url
@@ -214,6 +228,18 @@ export const UserMenu: React.FC<UserMenuProps> = ({ onNavigate, initialUser = nu
                 >
                   <FaGlobe aria-hidden="true" />
                   <span>15+ Languages Hub</span>
+                </a>
+
+                <a
+                  href="https://basiclanguage.school/learn/ru/grammar"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  role="menuitem"
+                  className="dropdown-item"
+                  onClick={() => setMenuOpen(false)}
+                >
+                  <FaGlobe aria-hidden="true" />
+                  <span>Russian Grammar (Hub)</span>
                 </a>
 
                 <a

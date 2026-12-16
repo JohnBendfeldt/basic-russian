@@ -112,22 +112,49 @@ const scrollToTop = (): void => {
   });
 };
 
+export const levenshteinDistance = (rawA: string, rawB: string): number => {
+  const MAX_LEN = 250;
+  const a = rawA.length > MAX_LEN ? rawA.slice(0, MAX_LEN) : rawA;
+  const b = rawB.length > MAX_LEN ? rawB.slice(0, MAX_LEN) : rawB;
+  if (a.length < b.length) return levenshteinDistance(b, a);
+  if (b.length === 0) return a.length;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const curr = new Array<number>(b.length + 1);
+    curr[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      curr[j] = Math.min(curr[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost);
+    }
+    prev = curr;
+  }
+  return prev[b.length];
+};
+
 const Quiz: React.FC<QuizProps> = ({ data }) => {
   // Session Goal: 5, 10, or 20 questions (persisted across sessions)
   const [sessionGoal, setSessionGoal] = useState<number>(() => {
-    const saved = localStorage.getItem('russian_quiz_goal');
-    if (saved) {
-      const num = parseInt(saved, 10);
-      if ([5, 10, 20].includes(num)) return num;
+    try {
+      const saved = localStorage.getItem('russian_quiz_goal');
+      if (saved) {
+        const num = parseInt(saved, 10);
+        if ([5, 10, 20].includes(num)) return num;
+      }
+    } catch {
+      // Ignore storage access errors in restricted/private contexts
     }
     return 10;
   });
 
   // Active Category Filter: 'all', 'alphabet', 'basicPhrases', 'commonWords', 'numbers', 'time'
   const [activeCategory, setActiveCategory] = useState<QuizCategoryFilter>(() => {
-    const saved = localStorage.getItem('russian_quiz_category');
-    if (saved && ['all', 'alphabet', 'basicPhrases', 'commonWords', 'numbers', 'time'].includes(saved)) {
-      return saved as QuizCategoryFilter;
+    try {
+      const saved = localStorage.getItem('russian_quiz_category');
+      if (saved && ['all', 'alphabet', 'basicPhrases', 'commonWords', 'numbers', 'time'].includes(saved)) {
+        return saved as QuizCategoryFilter;
+      }
+    } catch {
+      // Ignore storage access errors in restricted/private contexts
     }
     return 'all';
   });
@@ -394,25 +421,6 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
     }
 
     return false;
-  };
-
-  const levenshteinDistance = (rawA: string, rawB: string): number => {
-    const MAX_LEN = 250;
-    const a = rawA.length > MAX_LEN ? rawA.slice(0, MAX_LEN) : rawA;
-    const b = rawB.length > MAX_LEN ? rawB.slice(0, MAX_LEN) : rawB;
-    if (a.length < b.length) return levenshteinDistance(b, a);
-    if (b.length === 0) return a.length;
-    let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
-    for (let i = 1; i <= a.length; i++) {
-      const curr = new Array<number>(b.length + 1);
-      curr[0] = i;
-      for (let j = 1; j <= b.length; j++) {
-        const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-        curr[j] = Math.min(curr[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost);
-      }
-      prev = curr;
-    }
-    return prev[b.length];
   };
 
   const getSpellingDifferences = (userInput: string, correctAnswer: string): Array<{ char: string; isDiff: boolean }> => {
@@ -709,7 +717,11 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
     const cat = newCategory !== undefined ? newCategory : activeCategory;
     if (newGoal !== undefined && newGoal !== sessionGoal) {
       setSessionGoal(goal);
-      localStorage.setItem('russian_quiz_goal', goal.toString());
+      try {
+        localStorage.setItem('russian_quiz_goal', goal.toString());
+      } catch {
+        // Ignore storage quota/access errors
+      }
     }
     setSessionIndex(1);
     setSessionScore(0);
@@ -735,7 +747,11 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
   const handleCategoryChange = (newCategory: QuizCategoryFilter) => {
     if (newCategory === activeCategory) return;
     setActiveCategory(newCategory);
-    localStorage.setItem('russian_quiz_category', newCategory);
+    try {
+      localStorage.setItem('russian_quiz_category', newCategory);
+    } catch {
+      // Ignore storage quota/access errors
+    }
     askedQuestionsRef.current.clear();
     startNewQuizSession(sessionGoal, newCategory);
   };
@@ -773,7 +789,11 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
 
   const handleGoalChange = (newGoal: number) => {
     if (newGoal === sessionGoal) return;
-    localStorage.setItem('russian_quiz_goal', newGoal.toString());
+    try {
+      localStorage.setItem('russian_quiz_goal', newGoal.toString());
+    } catch {
+      // Ignore storage quota/access errors
+    }
     setSessionGoal(newGoal);
 
     // If user already reached or exceeded the new goal, finish session right away
@@ -1463,7 +1483,11 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
                     className={`recap-goal-btn ${sessionGoal === count ? 'active' : ''}`}
                     onClick={() => {
                       setSessionGoal(count);
-                      localStorage.setItem('russian_quiz_goal', count.toString());
+                      try {
+                        localStorage.setItem('russian_quiz_goal', count.toString());
+                      } catch {
+                        // Ignore storage quota/access errors
+                      }
                     }}
                     title={`Set next quiz to ${count} questions`}
                   >

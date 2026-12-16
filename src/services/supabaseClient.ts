@@ -8,6 +8,7 @@ const googleClientId =
     ? import.meta.env.VITE_GOOGLE_CLIENT_ID
     : DEFAULT_GOOGLE_CLIENT_ID;
 export const GOOGLE_NONCE_STORAGE_KEY = 'bls_google_oauth_nonce';
+export const GOOGLE_STATE_STORAGE_KEY = 'bls_google_oauth_state';
 
 async function sha256Hex(input: string): Promise<string> {
   const encoded = new TextEncoder().encode(input);
@@ -19,9 +20,12 @@ async function sha256Hex(input: string): Promise<string> {
 
 export const isSafeHttpsUrl = (value?: string | null): boolean => {
   if (!value || typeof value !== 'string') return false;
+  if (/[\r\n\0]/.test(value)) return false;
   try {
     const parsed = new URL(value);
-    return parsed.protocol === 'https:';
+    if (parsed.protocol !== 'https:') return false;
+    if (parsed.username || parsed.password) return false;
+    return Boolean(parsed.hostname);
   } catch {
     return false;
   }
@@ -45,8 +49,9 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured()
       auth: {
         autoRefreshToken: true,
         persistSession: true,
-        detectSessionInUrl: true
-      }
+        detectSessionInUrl: true,
+        flowType: 'pkce',
+      },
     })
   : null;
 
@@ -62,7 +67,9 @@ export const signInWithGoogle = async (): Promise<{ error: Error | null }> => {
   if (googleClientId && typeof window !== 'undefined' && typeof window.location?.assign === 'function') {
     try {
       const rawNonce = crypto.randomUUID();
+      const oauthState = crypto.randomUUID();
       sessionStorage.setItem(GOOGLE_NONCE_STORAGE_KEY, rawNonce);
+      sessionStorage.setItem(GOOGLE_STATE_STORAGE_KEY, oauthState);
       const hashedNonce = await sha256Hex(rawNonce);
 
       const params = new URLSearchParams({
@@ -71,12 +78,19 @@ export const signInWithGoogle = async (): Promise<{ error: Error | null }> => {
         response_type: 'id_token',
         scope: 'openid email profile',
         nonce: hashedNonce,
+        state: oauthState,
         prompt: 'select_account',
       });
 
       window.location.assign(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
       return { error: null };
     } catch {
+      try {
+        sessionStorage.removeItem(GOOGLE_NONCE_STORAGE_KEY);
+        sessionStorage.removeItem(GOOGLE_STATE_STORAGE_KEY);
+      } catch {
+        // ignore storage errors
+      }
       // Fallback to standard Supabase OAuth if crypto.subtle, sessionStorage, or navigation is unavailable
     }
   }
@@ -100,12 +114,16 @@ export const consumeGoogleIdTokenFromHash = async (): Promise<void> => {
 
   const params = new URLSearchParams(rawHash);
   const idToken = params.get('id_token');
+  const returnedState = params.get('state');
   if (!idToken || params.get('access_token')) return;
 
   let rawNonce: string | undefined;
+  let expectedState: string | undefined;
   try {
     rawNonce = sessionStorage.getItem(GOOGLE_NONCE_STORAGE_KEY) || undefined;
+    expectedState = sessionStorage.getItem(GOOGLE_STATE_STORAGE_KEY) || undefined;
     sessionStorage.removeItem(GOOGLE_NONCE_STORAGE_KEY);
+    sessionStorage.removeItem(GOOGLE_STATE_STORAGE_KEY);
   } catch {
     // ignore storage errors
   }
@@ -116,16 +134,30 @@ export const consumeGoogleIdTokenFromHash = async (): Promise<void> => {
     window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
   }
 
-  // Require the matching session-bound nonce (prevents Login CSRF) and basic JWT structure/bounds.
-  if (!rawNonce || idToken.length > MAX_ID_TOKEN_LENGTH || !JWT_FORMAT_RE.test(idToken)) {
+  // Require the matching session-bound state + nonce (prevents Login CSRF) and basic JWT structure/bounds.
+  if (
+    !rawNonce ||
+    !expectedState ||
+    !returnedState ||
+    returnedState !== expectedState ||
+    idToken.length > MAX_ID_TOKEN_LENGTH ||
+    !JWT_FORMAT_RE.test(idToken)
+  ) {
     return;
   }
 
-  await supabase.auth.signInWithIdToken({
-    provider: 'google',
-    token: idToken,
-    nonce: rawNonce,
-  });
+  try {
+    const { error } = await supabase.auth.signInWithIdToken({
+      provider: 'google',
+      token: idToken,
+      nonce: rawNonce,
+    });
+    if (error) {
+      console.warn('Google OIDC sign-in verification failed:', error.message);
+    }
+  } catch (err) {
+    console.warn('Google OIDC sign-in exchange failed:', err);
+  }
 };
 
 /**

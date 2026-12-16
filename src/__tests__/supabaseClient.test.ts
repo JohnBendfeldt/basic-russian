@@ -104,16 +104,16 @@ describe('supabaseClient - configured cloud mode', () => {
     });
   });
 
-  it('creates the Supabase client with persistent auto-refreshing session config', async () => {
+  it('creates the Supabase client with persistent auto-refreshing PKCE session config', async () => {
     const { mod, createClient } = await loadModule(env);
     expect(mod.isSupabaseConfigured()).toBe(true);
     expect(mod.supabase).not.toBeNull();
     expect(createClient).toHaveBeenCalledWith('https://abc.supabase.co', 'valid-anon-key', {
-      auth: { autoRefreshToken: true, persistSession: true, detectSessionInUrl: true },
+      auth: { autoRefreshToken: true, persistSession: true, detectSessionInUrl: true, flowType: 'pkce' },
     });
   });
 
-  it('signs in directly with Google OIDC using the site origin and exchanges hash id_token with Supabase', async () => {
+  it('signs in directly with Google OIDC using state + nonce and exchanges hash id_token with Supabase', async () => {
     const { mod, auth } = await loadModule(env);
 
     expect((await mod.signInWithGoogle()).error).toBeNull();
@@ -126,11 +126,15 @@ describe('supabaseClient - configured cloud mode', () => {
     expect(authUrl.searchParams.get('redirect_uri')).toBe('https://basicrussian.org/');
     expect(authUrl.searchParams.get('response_type')).toBe('id_token');
     expect(authUrl.searchParams.get('nonce')).toMatch(/^[a-f0-9]{64}$/);
+    const expectedState = authUrl.searchParams.get('state');
+    expect(expectedState).toBeTruthy();
     const storedNonce = sessionStorage.getItem(mod.GOOGLE_NONCE_STORAGE_KEY);
+    const storedState = sessionStorage.getItem(mod.GOOGLE_STATE_STORAGE_KEY);
     expect(storedNonce).toBeTruthy();
+    expect(storedState).toBe(expectedState);
 
     const replaceStateSpy = vi.spyOn(window.history, 'replaceState').mockImplementation(() => {});
-    window.location.hash = '#id_token=google.jwt.token';
+    window.location.hash = `#id_token=google.jwt.token&state=${encodeURIComponent(expectedState!)}`;
     await mod.consumeGoogleIdTokenFromHash();
 
     expect(auth.signInWithIdToken).toHaveBeenCalledWith({
@@ -139,28 +143,41 @@ describe('supabaseClient - configured cloud mode', () => {
       nonce: storedNonce,
     });
     expect(sessionStorage.getItem(mod.GOOGLE_NONCE_STORAGE_KEY)).toBeNull();
+    expect(sessionStorage.getItem(mod.GOOGLE_STATE_STORAGE_KEY)).toBeNull();
     expect(replaceStateSpy).toHaveBeenCalledTimes(1);
     replaceStateSpy.mockRestore();
   });
 
-  it('rejects hash id_token without session nonce (Login CSRF defense) while scrubbing hash', async () => {
+  it('rejects hash id_token with missing or mismatched state/nonce (Login CSRF defense) while scrubbing hash', async () => {
     const { mod, auth } = await loadModule(env);
-    sessionStorage.removeItem(mod.GOOGLE_NONCE_STORAGE_KEY);
     const replaceStateSpy = vi.spyOn(window.history, 'replaceState').mockImplementation(() => {});
-    window.location.hash = '#id_token=google.jwt.token';
 
+    sessionStorage.removeItem(mod.GOOGLE_NONCE_STORAGE_KEY);
+    sessionStorage.removeItem(mod.GOOGLE_STATE_STORAGE_KEY);
+    window.location.hash = '#id_token=google.jwt.token&state=injected';
+    await mod.consumeGoogleIdTokenFromHash();
+
+    await mod.signInWithGoogle();
+    window.location.hash = '#id_token=google.jwt.token&state=wrong-state';
+    await mod.consumeGoogleIdTokenFromHash();
+
+    await mod.signInWithGoogle();
+    window.location.hash = '#id_token=google.jwt.token';
     await mod.consumeGoogleIdTokenFromHash();
 
     expect(auth.signInWithIdToken).not.toHaveBeenCalled();
-    expect(replaceStateSpy).toHaveBeenCalledTimes(1);
+    expect(sessionStorage.getItem(mod.GOOGLE_NONCE_STORAGE_KEY)).toBeNull();
+    expect(sessionStorage.getItem(mod.GOOGLE_STATE_STORAGE_KEY)).toBeNull();
+    expect(replaceStateSpy).toHaveBeenCalledTimes(3);
     replaceStateSpy.mockRestore();
   });
 
   it('does not retry signInWithIdToken without nonce when nonced exchange fails', async () => {
     const { mod, auth } = await loadModule(env);
     await mod.signInWithGoogle();
+    const state = sessionStorage.getItem(mod.GOOGLE_STATE_STORAGE_KEY)!;
     auth.signInWithIdToken.mockResolvedValueOnce({ error: { message: 'Nonce mismatch' } });
-    window.location.hash = '#id_token=google.jwt.token';
+    window.location.hash = `#id_token=google.jwt.token&state=${encodeURIComponent(state)}`;
 
     await mod.consumeGoogleIdTokenFromHash();
 
@@ -172,11 +189,13 @@ describe('supabaseClient - configured cloud mode', () => {
     const replaceStateSpy = vi.spyOn(window.history, 'replaceState').mockImplementation(() => {});
 
     await mod.signInWithGoogle();
-    window.location.hash = '#id_token=not-a-jwt';
+    let state = sessionStorage.getItem(mod.GOOGLE_STATE_STORAGE_KEY)!;
+    window.location.hash = `#id_token=not-a-jwt&state=${encodeURIComponent(state)}`;
     await mod.consumeGoogleIdTokenFromHash();
 
     await mod.signInWithGoogle();
-    window.location.hash = `#id_token=hdr.${'a'.repeat(4100)}.sig`;
+    state = sessionStorage.getItem(mod.GOOGLE_STATE_STORAGE_KEY)!;
+    window.location.hash = `#id_token=hdr.${'a'.repeat(4100)}.sig&state=${encodeURIComponent(state)}`;
     await mod.consumeGoogleIdTokenFromHash();
 
     expect(auth.signInWithIdToken).not.toHaveBeenCalled();

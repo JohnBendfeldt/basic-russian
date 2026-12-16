@@ -84,13 +84,24 @@ function renameFiles() {
         continue;
       }
       
-      const oldPath = path.join(SOURCE_DIR, audioFiles[i]);
-      
-      // Format the new filename: lowercase and replace spaces with underscores
+      const safeSourceName = path.basename(audioFiles[i]);
+      const oldPath = path.resolve(SOURCE_DIR, safeSourceName);
+      if (!oldPath.startsWith(`${path.resolve(SOURCE_DIR)}${path.sep}`)) {
+        throw new Error(`Unsafe source audio path: ${oldPath}`);
+      }
+
+      // Format the new filename: lowercase, strip path separators, and replace spaces with underscores
       const number = numbers[i];
-      const newFilename = number.toLowerCase().replace(/\s+/g, '_') + '.mp3';
-      const newPath = path.join(DEST_DIR, newFilename);
-      
+      const safeStem = number.toLowerCase().replace(/[?.,!/\\]/g, '').replace(/\s+/g, '_').replace(/^\.+|\.+$/g, '');
+      if (!safeStem || safeStem.includes('..')) {
+        throw new Error(`Unsafe target audio filename derived from: ${number}`);
+      }
+      const newFilename = `${safeStem}.mp3`;
+      const newPath = path.resolve(DEST_DIR, newFilename);
+      if (!newPath.startsWith(`${path.resolve(DEST_DIR)}${path.sep}`)) {
+        throw new Error(`Unsafe destination audio path: ${newPath}`);
+      }
+
       // Copy file to new location with new name
       fs.copyFileSync(oldPath, newPath);
       
