@@ -45,10 +45,23 @@ def normalize_text(text: str) -> str:
 
 
 def get_audio_filename(text: str) -> str:
-    """Matches the exact filename logic in PronunciationButton.tsx"""
-    clean_text = re.sub(r"[?.,!]", "", text).strip().lower()
+    """Matches the exact filename logic in PronunciationButton.tsx with path-traversal sanitization"""
+    clean_text = re.sub(r"[?.,!/\\]", "", text).strip().lower()
     clean_text = unicodedata.normalize("NFC", clean_text)
-    return re.sub(r"\s+", "_", clean_text) + ".mp3"
+    slug = re.sub(r"\s+", "_", clean_text).strip(".")
+    if not slug or ".." in slug:
+        raise ValueError(f"Unsafe audio filename derived from text: {text!r}")
+    return slug + ".mp3"
+
+
+def resolve_safe_output_path(cat_dir: Path, filename: str) -> Path:
+    if not filename or "/" in filename or "\\" in filename or ".." in filename or filename.startswith("."):
+        raise ValueError(f"Unsafe output filename: {filename!r}")
+    resolved_dir = cat_dir.resolve()
+    resolved_out = (resolved_dir / filename).resolve()
+    if resolved_out.parent != resolved_dir:
+        raise ValueError(f"Refusing to write outside {resolved_dir}: {resolved_out}")
+    return resolved_out
 
 
 def parse_data():
@@ -109,7 +122,7 @@ def parse_data():
         categories["alphabet"].append({
             "text": letter,
             "spoken": spoken,
-            "filename": f"{lower_l}.mp3"
+            "filename": get_audio_filename(lower_l)
         })
 
     # Examples
@@ -187,7 +200,7 @@ def generate_index_json(categories_data):
         cat_dir = AUDIO_DIR / cat_name
         manifest["files"][cat_name] = []
         for item in items:
-            filepath = cat_dir / item["filename"]
+            filepath = resolve_safe_output_path(cat_dir, item["filename"])
             size = filepath.stat().st_size if filepath.exists() else 0
             manifest["files"][cat_name].append({
                 "filename": item["filename"],
@@ -236,7 +249,7 @@ async def main():
 
         tasks = []
         for item in items:
-            out_path = cat_dir / item["filename"]
+            out_path = resolve_safe_output_path(cat_dir, item["filename"])
             tasks.append((item, out_path, synthesize_file(sem, item["spoken"], out_path, force=force)))
 
         for item, out_path, task in tasks:

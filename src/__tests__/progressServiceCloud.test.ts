@@ -144,12 +144,13 @@ describe('ProgressService - Storage Hardening & Signed-In Cloud Sync', () => {
           'local-learning': { wordId: 'local-learning', masteryLevel: 2 },
         })
       );
-      mockSignedIn({
-        word_progress: { data: [{ word_id: 'cloud-mastered' }] },
+      const { chains: masteredChains } = mockSignedIn({
+        word_progress: { data: [{ word_id: 'cloud-mastered', language_id: 'ru' }] },
       });
 
       const ids = await ProgressService.getMasteredWordIds();
       expect([...ids].sort()).toEqual(['cloud-mastered', 'local-mastered']);
+      expect(masteredChains.word_progress[0].eq).toHaveBeenCalledWith('language_id', 'ru');
 
       vi.spyOn(console, 'warn').mockImplementation(() => {});
       sb.client = {
@@ -159,7 +160,7 @@ describe('ProgressService - Storage Hardening & Signed-In Cloud Sync', () => {
       expect([...(await ProgressService.getMasteredWordIds())]).toEqual(['local-mastered']);
     });
 
-    it('records quiz sessions in Supabase and fetches aggregated cloud stats', async () => {
+    it('records quiz sessions in Supabase and fetches aggregated cloud stats scoped to ru', async () => {
       mockSignedIn({
         quiz_sessions: {
           data: {
@@ -183,16 +184,16 @@ describe('ProgressService - Storage Hardening & Signed-In Cloud Sync', () => {
       expect(session.id).toBe('cloud-s1');
       expect(session.percentage).toBe(90);
 
-      mockSignedIn({
+      const { chains: statsChains } = mockSignedIn({
         quiz_sessions: {
           data: [
-            { id: 's1', user_id: 'user-ru-1', category: 'mixed', score: 8, total_questions: 10, percentage: null, completed_at: '2026-11-13T00:00:00Z' },
+            { id: 's1', user_id: 'user-ru-1', language_id: 'ru', category: 'mixed', score: 8, total_questions: 10, percentage: null, completed_at: '2026-11-13T00:00:00Z' },
           ],
         },
         word_progress: {
           data: [
-            { id: 'w1', user_id: 'user-ru-1', category: 'words', word_id: 'вода', prompt: 'вода', answer: 'water', times_correct: 5, times_incorrect: 0, last_tested_at: 't', mastery_level: 3 },
-            { id: 'w2', user_id: 'user-ru-1', category: 'words', word_id: 'хлеб', prompt: 'хлеб', answer: 'bread', times_correct: 0, times_incorrect: 3, last_tested_at: 't', mastery_level: 0 },
+            { id: 'w1', user_id: 'user-ru-1', language_id: 'ru', category: 'words', word_id: 'вода', prompt: 'вода', answer: 'water', times_correct: 5, times_incorrect: 0, last_tested_at: 't', mastery_level: 3 },
+            { id: 'w2', user_id: 'user-ru-1', language_id: 'ru', category: 'words', word_id: 'хлеб', prompt: 'хлеб', answer: 'bread', times_correct: 0, times_incorrect: 3, last_tested_at: 't', mastery_level: 0 },
           ],
         },
       });
@@ -203,6 +204,8 @@ describe('ProgressService - Storage Hardening & Signed-In Cloud Sync', () => {
       expect(stats.wordsMasteredCount).toBe(1);
       expect(stats.wordsLearningCount).toBe(1);
       expect(stats.wordsToReview.map((w) => w.wordId)).toEqual(['хлеб']);
+      expect(statsChains.quiz_sessions[0].eq).toHaveBeenCalledWith('language_id', 'ru');
+      expect(statsChains.word_progress[0].eq).toHaveBeenCalledWith('language_id', 'ru');
     });
   });
 

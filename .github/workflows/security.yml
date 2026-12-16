@@ -15,21 +15,31 @@ jobs:
     name: Audit runtime dependencies (blocking)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '22'
-      - name: npm audit (production deps, high+)
-        run: npm audit --omit=dev --audit-level=high
+      - name: npm audit (production deps, moderate+)
+        run: npm audit --omit=dev --audit-level=moderate
+
+  audit-all-high:
+    name: Audit all dependencies (high+, blocking)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '22'
+      - name: npm audit (all deps, high+)
+        run: npm audit --audit-level=high
 
   audit-all:
-    name: Audit all dependencies (informational, weekly only)
+    name: Audit all dependencies (weekly full check)
     if: github.event_name == 'schedule'
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '22'
       - name: npm audit (all deps)

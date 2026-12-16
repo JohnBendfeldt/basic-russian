@@ -76,6 +76,18 @@ describe('SEO, Structured Data, Sitemap & Asset Integrity Audit', () => {
 
     const org = jsonLd['@graph'].find((node: { '@type': string }) => node['@type'] === 'EducationalOrganization');
     expect(org.founder).toEqual({ '@id': 'https://johnbendfeldt.com/#person' });
+    expect(org.sameAs).toEqual(
+      expect.arrayContaining([
+        'https://github.com/JohnBendfeldt/basic-language-school',
+        'https://github.com/JohnBendfeldt/basic-english',
+        'https://github.com/JohnBendfeldt/basic-french',
+        'https://github.com/JohnBendfeldt/basic-russian',
+      ])
+    );
+
+    expect(indexHtml).toContain('https://basiclanguage.school/learn/ru/grammar');
+    expect(indexHtml).toContain('https://basicenglish.school/');
+    expect(indexHtml).toContain('https://basicfrench.org/');
 
     const webApp = jsonLd['@graph'].find((node: { '@type': string }) => node['@type'] === 'WebApplication');
     expect(webApp.author).toEqual({ '@id': 'https://johnbendfeldt.com/#person' });

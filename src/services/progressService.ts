@@ -14,21 +14,47 @@ const stripDirectionalSuffix = (wordId: string): string =>
 const querySingleOrMaybeSingle = async (query: any) =>
   typeof query?.maybeSingle === 'function' ? query.maybeSingle() : query.single();
 
+const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype', 'toString', 'valueOf', 'hasOwnProperty']);
+
+const isSafeWordId = (id: unknown): id is string =>
+  typeof id === 'string' && id.length > 0 && id.length <= 150 && !UNSAFE_KEYS.has(id);
+
+const clampInt = (val: number, min: number, max: number): number =>
+  Math.min(max, Math.max(min, Math.trunc(Number.isFinite(val) ? val : min)));
+
+const sanitizeCategory = (value: unknown): string => {
+  const trimmed = typeof value === 'string' ? value.trim().slice(0, 50) : '';
+  return trimmed.length > 0 ? trimmed : 'general';
+};
+
+const sanitizeIsoDate = (value: unknown): string => {
+  if (typeof value === 'string' && value.length <= 40) {
+    const parsed = Date.parse(value);
+    if (Number.isFinite(parsed)) {
+      return new Date(parsed).toISOString();
+    }
+  }
+  return new Date().toISOString();
+};
+
 const deduplicateWordsByCanonicalId = (words: WordProgress[]): WordProgress[] => {
   const merged = new Map<string, WordProgress>();
   for (const word of words) {
+    if (!word || !isSafeWordId(word.wordId)) continue;
     const canonicalId = stripDirectionalSuffix(word.wordId);
     const existing = merged.get(canonicalId);
     if (!existing) {
       merged.set(canonicalId, { ...word, wordId: canonicalId });
     } else {
+      const existingDate = existing.lastTestedAt || '';
+      const wordDate = word.lastTestedAt || '';
       merged.set(canonicalId, {
         ...existing,
         wordId: canonicalId,
         timesCorrect: existing.timesCorrect + word.timesCorrect,
         timesIncorrect: existing.timesIncorrect + word.timesIncorrect,
         masteryLevel: Math.max(existing.masteryLevel, word.masteryLevel),
-        lastTestedAt: existing.lastTestedAt >= word.lastTestedAt ? existing.lastTestedAt : word.lastTestedAt,
+        lastTestedAt: existingDate >= wordDate ? existingDate : wordDate,
       });
     }
   }
@@ -39,14 +65,6 @@ const deduplicateWordsByCanonicalId = (words: WordProgress[]): WordProgress[] =>
 // LOCAL STORAGE HELPERS
 // ==========================================
 
-const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype', 'toString', 'valueOf', 'hasOwnProperty']);
-
-const isSafeWordId = (id: unknown): id is string =>
-  typeof id === 'string' && id.length > 0 && id.length <= 150 && !UNSAFE_KEYS.has(id);
-
-const clampInt = (val: number, min: number, max: number): number =>
-  Math.min(max, Math.max(min, Math.trunc(Number.isFinite(val) ? val : min)));
-
 const getLocalSessions = (): QuizSession[] => {
   try {
     const raw = localStorage.getItem(LOCAL_STORAGE_SESSIONS_KEY);
@@ -56,19 +74,24 @@ const getLocalSessions = (): QuizSession[] => {
     const safeSessions: QuizSession[] = [];
     for (const rawItem of parsed) {
       if (!rawItem || typeof rawItem !== 'object' || Array.isArray(rawItem)) continue;
-      const item: any = { ...rawItem };
-      if (typeof item.category === 'string') item.category = item.category.slice(0, 100);
-      if (typeof item.totalQuestions === 'number') {
-        item.totalQuestions = clampInt(item.totalQuestions, 0, 500);
-      }
-      if (typeof item.score === 'number') {
-        const maxScore = typeof item.totalQuestions === 'number' ? item.totalQuestions : 500;
-        item.score = clampInt(item.score, 0, maxScore);
-      }
-      if (typeof item.percentage === 'number') {
-        item.percentage = clampInt(item.percentage, 0, 100);
-      }
-      safeSessions.push(item as QuizSession);
+      const item = rawItem as Record<string, unknown>;
+      const totalQuestions = typeof item.totalQuestions === 'number' ? clampInt(item.totalQuestions, 0, 500) : 0;
+      const score = typeof item.score === 'number' ? clampInt(item.score, 0, totalQuestions || 500) : 0;
+      const percentage =
+        typeof item.percentage === 'number'
+          ? clampInt(item.percentage, 0, 100)
+          : totalQuestions > 0
+            ? Math.round((score / totalQuestions) * 100)
+            : 0;
+      safeSessions.push({
+        id: typeof item.id === 'string' ? item.id.slice(0, 100) : `session_local_${safeSessions.length}`,
+        userId: typeof item.userId === 'string' ? item.userId.slice(0, 100) : getGuestUserId(),
+        category: sanitizeCategory(item.category),
+        score,
+        totalQuestions,
+        percentage,
+        completedAt: sanitizeIsoDate(item.completedAt),
+      });
     }
     return safeSessions;
   } catch (err) {
@@ -96,14 +119,20 @@ const getLocalWordProgress = (): Record<string, WordProgress> => {
     const safeRecord: Record<string, WordProgress> = {};
     for (const [key, val] of Object.entries(parsed)) {
       if (!isSafeWordId(key) || !val || typeof val !== 'object' || Array.isArray(val)) continue;
-      const item: any = { ...val };
-      if (typeof item.category === 'string') item.category = item.category.slice(0, 100);
-      if (typeof item.prompt === 'string') item.prompt = item.prompt.slice(0, 500);
-      if (typeof item.answer === 'string') item.answer = item.answer.slice(0, 500);
-      if (typeof item.timesCorrect === 'number') item.timesCorrect = clampInt(item.timesCorrect, 0, 100000);
-      if (typeof item.timesIncorrect === 'number') item.timesIncorrect = clampInt(item.timesIncorrect, 0, 100000);
-      if (typeof item.masteryLevel === 'number') item.masteryLevel = clampInt(item.masteryLevel, 0, MASTERY_THRESHOLD);
-      safeRecord[key] = item as WordProgress;
+      const item = val as Record<string, unknown>;
+      safeRecord[key] = {
+        id: typeof item.id === 'string' ? item.id.slice(0, 100) : undefined,
+        userId: typeof item.userId === 'string' ? item.userId.slice(0, 100) : getGuestUserId(),
+        category: sanitizeCategory(item.category),
+        wordId: isSafeWordId(item.wordId) ? item.wordId : key,
+        prompt: typeof item.prompt === 'string' ? item.prompt.slice(0, 500) : '',
+        answer: typeof item.answer === 'string' ? item.answer.slice(0, 500) : '',
+        target: typeof item.target === 'string' ? item.target.slice(0, 500) : undefined,
+        timesCorrect: typeof item.timesCorrect === 'number' ? clampInt(item.timesCorrect, 0, 100000) : 0,
+        timesIncorrect: typeof item.timesIncorrect === 'number' ? clampInt(item.timesIncorrect, 0, 100000) : 0,
+        lastTestedAt: sanitizeIsoDate(item.lastTestedAt),
+        masteryLevel: typeof item.masteryLevel === 'number' ? clampInt(item.masteryLevel, 0, MASTERY_THRESHOLD) : 0,
+      };
     }
     return safeRecord;
   } catch (err) {
@@ -167,6 +196,7 @@ export class ProgressService {
     wordId: string;
     prompt: string;
     answer: string;
+    target?: string;
     isCorrect: boolean;
   }): Promise<WordProgress> {
     return this.saveWordProgressAttempt({ ...params, isOverride: false });
@@ -181,6 +211,7 @@ export class ProgressService {
     wordId: string;
     prompt: string;
     answer: string;
+    target?: string;
   }): Promise<WordProgress> {
     return this.saveWordProgressAttempt({ ...params, isCorrect: true, isOverride: true });
   }
@@ -190,14 +221,16 @@ export class ProgressService {
     wordId: string;
     prompt: string;
     answer: string;
+    target?: string;
     isCorrect: boolean;
     isOverride: boolean;
   }): Promise<WordProgress> {
-    const { category, wordId, prompt, answer, isCorrect, isOverride } = params;
+    const { category, wordId, prompt, answer, target, isCorrect, isOverride } = params;
     const now = new Date().toISOString();
-    const safeCategory = (category || '').slice(0, 100);
+    const safeCategory = sanitizeCategory(category);
     const safePrompt = (prompt || '').slice(0, 500);
     const safeAnswer = (answer || '').slice(0, 500);
+    const safeTarget = typeof target === 'string' && target ? target.slice(0, 500) : undefined;
 
     if (!isSafeWordId(wordId)) {
       return {
@@ -206,6 +239,7 @@ export class ProgressService {
         wordId: '',
         prompt: safePrompt,
         answer: safeAnswer,
+        target: safeTarget || safePrompt,
         timesCorrect: 0,
         timesIncorrect: 0,
         lastTestedAt: now,
@@ -239,22 +273,40 @@ export class ProgressService {
             existingMastery: existing?.mastery_level || 0
           });
 
-          const { data, error } = await supabase
+          const baseRow = {
+            user_id: user.id,
+            language_id: APP_LANGUAGE_ID,
+            category: safeCategory,
+            word_id: wordId,
+            prompt: safePrompt,
+            answer: safeAnswer,
+            times_correct: timesCorrect,
+            times_incorrect: timesIncorrect,
+            last_tested_at: now,
+            mastery_level: masteryLevel
+          };
+
+          let { data, error } = await supabase
             .from('word_progress')
-            .upsert({
-              user_id: user.id,
-              language_id: APP_LANGUAGE_ID,
-              category: safeCategory,
-              word_id: wordId,
-              prompt: safePrompt,
-              answer: safeAnswer,
-              times_correct: timesCorrect,
-              times_incorrect: timesIncorrect,
-              last_tested_at: now,
-              mastery_level: masteryLevel
-            }, { onConflict: 'user_id,language_id,word_id' })
+            .upsert(
+              {
+                ...baseRow,
+                target: safeTarget || existing?.target || safePrompt,
+              },
+              { onConflict: 'user_id,language_id,word_id' }
+            )
             .select()
             .single();
+
+          if (error && String(error.message || '').includes('target')) {
+            const retry = await supabase
+              .from('word_progress')
+              .upsert(baseRow, { onConflict: 'user_id,language_id,word_id' })
+              .select()
+              .single();
+            data = retry.data;
+            error = retry.error;
+          }
 
           if (!error && data) {
             return {
@@ -264,6 +316,7 @@ export class ProgressService {
               wordId: data.word_id,
               prompt: data.prompt,
               answer: data.answer,
+              target: data.target || safeTarget,
               timesCorrect: data.times_correct,
               timesIncorrect: data.times_incorrect,
               lastTestedAt: data.last_tested_at,
@@ -284,6 +337,7 @@ export class ProgressService {
       wordId,
       prompt: safePrompt,
       answer: safeAnswer,
+      target: safeTarget || safePrompt,
       timesCorrect: 0,
       timesIncorrect: 0,
       lastTestedAt: now,
@@ -303,6 +357,7 @@ export class ProgressService {
       ...existing,
       prompt: safePrompt,
       answer: safeAnswer,
+      target: safeTarget || existing.target || safePrompt,
       timesCorrect,
       timesIncorrect,
       lastTestedAt: now,
@@ -335,6 +390,7 @@ export class ProgressService {
             .from('word_progress')
             .select('word_id, language_id')
             .eq('user_id', user.id)
+            .eq('language_id', APP_LANGUAGE_ID)
             .gte('mastery_level', MASTERY_THRESHOLD);
           if (data) {
             data
@@ -359,7 +415,7 @@ export class ProgressService {
     totalQuestions: number;
   }): Promise<QuizSession> {
     const { category, score, totalQuestions } = params;
-    const cleanCategory = (category || '').slice(0, 100);
+    const cleanCategory = sanitizeCategory(category);
     const cleanTotal = clampInt(totalQuestions, 0, 500);
     const cleanScore = clampInt(score, 0, cleanTotal);
     const now = new Date().toISOString();
@@ -433,12 +489,14 @@ export class ProgressService {
               .from('quiz_sessions')
               .select('*')
               .eq('user_id', user.id)
+              .eq('language_id', APP_LANGUAGE_ID)
               .order('completed_at', { ascending: false })
               .limit(50),
             supabase
               .from('word_progress')
               .select('*')
               .eq('user_id', user.id)
+              .eq('language_id', APP_LANGUAGE_ID)
           ]);
 
           const sessions: QuizSession[] = (sessionsRes.data || [])
@@ -462,6 +520,7 @@ export class ProgressService {
             wordId: w.word_id,
             prompt: w.prompt,
             answer: w.answer,
+            target: w.target,
             timesCorrect: w.times_correct,
             timesIncorrect: w.times_incorrect,
             lastTestedAt: w.last_tested_at,
@@ -505,22 +564,33 @@ export class ProgressService {
       // Sync word progress
       const validWords = localWords.filter(w => w && isSafeWordId(w.wordId));
       if (validWords.length > 0) {
-        const payload = validWords.map(w => ({
+        const basePayload = validWords.map(w => ({
           user_id: user.id,
           language_id: APP_LANGUAGE_ID,
-          category: (w.category || 'general').slice(0, 100),
+          category: sanitizeCategory(w.category),
           word_id: w.wordId,
           prompt: (w.prompt || '').slice(0, 500),
           answer: (w.answer || '').slice(0, 500),
           times_correct: clampInt(w.timesCorrect ?? 0, 0, 100000),
           times_incorrect: clampInt(w.timesIncorrect ?? 0, 0, 100000),
-          last_tested_at: w.lastTestedAt || new Date().toISOString(),
+          last_tested_at: sanitizeIsoDate(w.lastTestedAt),
           mastery_level: clampInt(w.masteryLevel ?? 0, 0, MASTERY_THRESHOLD)
         }));
 
-        const { error } = await supabase
+        const payloadWithTarget = validWords.map((w, idx) => ({
+          ...basePayload[idx],
+          target: typeof w.target === 'string' && w.target ? w.target.slice(0, 500) : basePayload[idx].prompt,
+        }));
+
+        let { error } = await supabase
           .from('word_progress')
-          .upsert(payload, { onConflict: 'user_id,language_id,word_id' });
+          .upsert(payloadWithTarget, { onConflict: 'user_id,language_id,word_id' });
+        if (error && String(error.message || '').includes('target')) {
+          const retry = await supabase
+            .from('word_progress')
+            .upsert(basePayload, { onConflict: 'user_id,language_id,word_id' });
+          error = retry.error;
+        }
         if (error) wordsSynced = false;
       }
 
@@ -533,10 +603,10 @@ export class ProgressService {
           return {
             user_id: user.id,
             language_id: APP_LANGUAGE_ID,
-            category: (s.category || 'general').slice(0, 100),
+            category: sanitizeCategory(s.category),
             score: cleanScore,
             total_questions: cleanTotal,
-            completed_at: s.completedAt || new Date().toISOString()
+            completed_at: sanitizeIsoDate(s.completedAt)
           };
         })
         .filter(s => s.total_questions >= 1 && s.score >= 0 && s.score <= s.total_questions);

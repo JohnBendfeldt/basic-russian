@@ -10,9 +10,9 @@ Learners can use every feature immediately without an account (Guest Mode via `l
 ## 2. Guiding Principles
 1. **Guest-First, Zero Friction**: 100% of lessons and quizzes work offline and unauthenticated. Guest progress is stored locally in `localStorage` and automatically uploaded and cleared once a user signs in.
 2. **Defense-in-Depth Security**:
-   - Passwordless OAuth 2.0 / OpenID Connect (OIDC) authentication via Supabase Auth.
-   - Database-enforced Row Level Security (`auth.uid() = user_id`), `anon` role privilege revocation, and SQL `CHECK` constraints (`docs/schema.sql`).
-   - Strict HTTP security headers in `netlify.toml`, including a Content Security Policy (CSP) without `'unsafe-inline'` scripts, HSTS preload, `X-Frame-Options: DENY`, and `Cross-Origin-Opener-Policy: same-origin-allow-popups`.
+   - Passwordless OAuth 2.0 / OpenID Connect (OIDC) authentication via Supabase Auth (PKCE + Google OIDC state/nonce).
+   - Database-enforced Row Level Security (`auth.uid() = user_id`), `PUBLIC` and `anon` role privilege revocation, and SQL `CHECK` constraints (`docs/schema.sql`).
+   - Strict HTTP security headers in `netlify.toml`, including a Content Security Policy (CSP) without `'unsafe-inline'` scripts and `frame-src 'none'`, HSTS `max-age=63072000; includeSubDomains; preload`, `X-Frame-Options: DENY`, `Cross-Origin-Resource-Policy`, and `Cross-Origin-Opener-Policy: same-origin-allow-popups`.
    - Client-side validation of Supabase HTTPS endpoints, OAuth avatar URLs (`referrerPolicy="no-referrer"`), Cyrillic audio guards, and prototype-pollution-safe `localStorage` parsing.
 3. **Serverless & Zero-Maintenance Operations**: Static CDN delivery via Netlify paired directly with Supabase's managed Auth and PostgREST layer—eliminating custom middleware servers while enforcing authorization at the database row level.
 
@@ -22,7 +22,7 @@ Learners can use every feature immediately without an account (Guest Mode via `l
 
 ```mermaid
 flowchart TD
-    subgraph Client["React 19 + Vite 6 PWA (Netlify CDN)"]
+    subgraph Client["React 19 + Vite 8 PWA (Netlify CDN)"]
         UI["Alphabet / Phrases / Numbers & Time / Quiz"]
         UserMenu["UserMenu & AuthModal"]
         ProgressModal["ProgressModal (My Stats & Review)"]
@@ -66,14 +66,14 @@ flowchart TD
 The canonical schema lives in [`docs/schema.sql`](schema.sql) and links directly to Supabase's managed `auth.users` table with `ON DELETE CASCADE`:
 
 * **`public.quiz_sessions`**:
-  - Tracks completed quiz category, `score`, `total_questions`, generated `percentage`, and `completed_at` timestamp.
+  - Tracks completed quiz `language_id` (`'ru'`), category, `score`, `total_questions`, generated `percentage`, and `completed_at` timestamp.
   - Enforces `CHECK (score >= 0 AND score <= total_questions)` and `CHECK (total_questions > 0 AND total_questions <= 500)`.
 * **`public.word_progress`**:
-  - Tracks per-item spaced-repetition performance (`word_id`, `category`, `prompt`, `answer`, `times_correct`, `times_incorrect`, `last_tested_at`, `mastery_level`).
-  - Enforces `UNIQUE (user_id, word_id)` and `CHECK (mastery_level BETWEEN 0 AND 5)`.
-  - Mastery increases by `+1` per correct attempt and decreases by `-1` per miss (clamped `0`–`5`). Missed words remain in **Words to Review** until reaching `mastery_level >= 2`, and items reaching `mastery_level >= 5` are marked mastered.
+  - Tracks per-item spaced-repetition performance (`language_id`, `word_id`, `category`, `prompt`, `answer`, `target`, `times_correct`, `times_incorrect`, `last_tested_at`, `mastery_level`).
+  - Enforces `UNIQUE (user_id, language_id, word_id)` and `CHECK (mastery_level BETWEEN 0 AND 5)` so progress syncs seamlessly with [Basic Language School](https://basiclanguage.school).
+  - Mastery increases by `+1` per correct attempt and decreases by `-1` per miss (clamped `0`–`3` in client, `0`–`5` in DB). Missed words remain in **Words to Review** until reaching `mastery_level >= 2`, and items reaching `mastery_level >= 3` are marked mastered.
 * **Privilege & RLS Isolation**:
-  - `REVOKE ALL` from `anon`; `GRANT` least-privilege operations exclusively to `authenticated`.
+  - `REVOKE ALL` from `PUBLIC`, `authenticated`, and `anon`; `GRANT` least-privilege operations exclusively to `authenticated`.
   - Explicit `SELECT`, `INSERT`, `UPDATE`, and `DELETE` RLS policies restrict every query and mutation to `auth.uid() = user_id`.
 
 ---
@@ -94,8 +94,8 @@ The canonical schema lives in [`docs/schema.sql`](schema.sql) and links directly
 
 ## 6. Implementation Status
 
-- [x] **Client Data & Spaced-Repetition Layer**: Implemented `src/types/progress.ts` and `src/services/progressService.ts` with prototype-safe `localStorage` persistence and mastery calculation.
-- [x] **Supabase Auth & OAuth Providers**: Implemented `src/services/supabaseClient.ts`, `AuthModal.tsx`, and `UserMenu.tsx` supporting Google, Microsoft Entra ID, and GitHub sign-in.
-- [x] **PostgreSQL Schema & RLS Hardening**: Shipped `docs/schema.sql` with `auth.users` foreign keys, `CHECK` constraints, `anon` privilege revocation, and strict `auth.uid() = user_id` policies.
+- [x] **Client Data & Spaced-Repetition Layer**: Implemented `src/types/progress.ts` and `src/services/progressService.ts` with prototype-safe `localStorage` persistence, server-side `language_id = 'ru'` scoping, and mastery calculation.
+- [x] **Supabase Auth & OAuth Providers**: Implemented `src/services/supabaseClient.ts`, `AuthModal.tsx`, and `UserMenu.tsx` supporting Google (OIDC state + nonce), Microsoft Entra ID, and GitHub sign-in with PKCE.
+- [x] **PostgreSQL Schema & RLS Hardening**: Shipped `docs/schema.sql` with `auth.users` foreign keys, `CHECK` constraints, `PUBLIC`/`anon` privilege revocation, and strict `auth.uid() = user_id` policies.
 - [x] **Progress Dashboard & One-Time Guest Sync**: Implemented `ProgressModal.tsx` ("My Stats" & Cyrillic-aware "Words to Review") and deduplicated guest-to-cloud migration on sign-in.
-- [x] **React 19 & OWASP Security Hardening**: Upgraded to React 19 + TypeScript 5.9 and hardened CSP (`script-src 'self'`), HSTS, COOP, and OAuth avatar handling.
+- [x] **React 19 & OWASP Security Hardening**: Upgraded to React 19 + TypeScript 7 + Vite 8 and hardened CSP (`script-src 'self'`, `frame-src 'none'`), HSTS, COOP, CORP, React `ErrorBoundary`, and OAuth avatar handling.
