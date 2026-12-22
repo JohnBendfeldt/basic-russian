@@ -156,12 +156,22 @@ const createDirectories = () => {
 const sanitizeFilename = (filename) => {
   return filename
     .replace(/[<>:"/\\|?*\s]/g, '_') // Replace invalid characters with underscore
+    .replace(/^\.+/, '')
     .toLowerCase()
     .trim();
 };
 
+const RESOLVED_AUDIO_BASE_DIR = path.resolve(AUDIO_BASE_DIR);
+
 // Generate a simple beep MP3 file or use a fallback if ffmpeg is not available
 const generateAudioFile = async (outputPath, frequency = 440, duration = 500) => {
+  const resolvedOutputPath = path.resolve(outputPath);
+  if (
+    !resolvedOutputPath.startsWith(RESOLVED_AUDIO_BASE_DIR + path.sep) ||
+    !resolvedOutputPath.endsWith('.mp3')
+  ) {
+    throw new Error(`Refusing to write audio outside ${RESOLVED_AUDIO_BASE_DIR}: ${outputPath}`);
+  }
   try {
     // Try to use ffmpeg if available
     await execFilePromise('ffmpeg', ['-version']);
@@ -170,10 +180,10 @@ const generateAudioFile = async (outputPath, frequency = 440, duration = 500) =>
       '-i', `sine=frequency=${Number(frequency)}:duration=${Number(duration) / 1000}:sample_rate=44100`,
       '-c:a', 'libmp3lame',
       '-q:a', '2',
-      outputPath,
+      resolvedOutputPath,
       '-y',
     ]);
-    console.log(`Generated audio: ${outputPath}`);
+    console.log(`Generated audio: ${resolvedOutputPath}`);
   } catch (error) {
     console.log(`Could not use ffmpeg (${error.message}), using fallback method`);
     
@@ -184,8 +194,8 @@ const generateAudioFile = async (outputPath, frequency = 440, duration = 500) =>
       '\xFF\xFB\x90\x44\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00',
       'binary'
     );
-    fs.writeFileSync(outputPath, emptyMp3Buffer);
-    console.log(`Created fallback MP3 file: ${outputPath}`);
+    fs.writeFileSync(resolvedOutputPath, emptyMp3Buffer);
+    console.log(`Created fallback MP3 file: ${resolvedOutputPath}`);
   }
 };
 

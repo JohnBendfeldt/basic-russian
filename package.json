@@ -45,10 +45,6 @@
     "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.0.3"
   },
-  "allowScripts": {
-    "esbuild": true,
-    "fsevents": true
-  },
   "engines": {
     "node": ">=22.0.0",
     "npm": ">=10.0.0"

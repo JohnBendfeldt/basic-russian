@@ -8,10 +8,11 @@ jobs:
   automerge:
     name: Auto-merge Dependabot npm minor/patch
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: write
       pull-requests: write
-    if: github.actor == 'dependabot[bot]' && github.event.pull_request.user.login == 'dependabot[bot]'
+    if: github.actor == 'dependabot[bot]' && github.event.pull_request.user.login == 'dependabot[bot]' && startsWith(github.head_ref, 'dependabot/npm_and_yarn/')
     steps:
       - name: Fetch Dependabot metadata
         id: meta
@@ -19,8 +20,16 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Enable auto-merge (npm non-major only)
-        if: steps.meta.outputs.package-ecosystem == 'npm' && steps.meta.outputs.update-type != 'version-update:semver-major' && !contains(github.head_ref, '/major-')
-        run: gh pr merge --auto --squash "$PR_URL"
+        if: steps.meta.outputs.package-ecosystem == 'npm_and_yarn' && steps.meta.outputs.update-type != 'version-update:semver-major' && !contains(github.head_ref, '/major-')
+        run: |
+          if ! gh pr merge --auto --squash "$PR_URL"; then
+            MERGE_STATE="$(gh pr view "$PR_URL" --json mergeStateStatus --jq .mergeStateStatus)"
+            if [ "$MERGE_STATE" = "CLEAN" ]; then
+              gh pr merge --squash "$PR_URL"
+            else
+              exit 1
+            fi
+          fi
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
