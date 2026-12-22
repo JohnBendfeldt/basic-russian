@@ -128,6 +128,9 @@ export function generateSeoRoutes() {
 
   for (const route of ROUTES) {
     const canonicalUrl = `${BASE_URL}${route.path}`;
+    if (!canonicalUrl.startsWith('https://')) {
+      throw new Error(`Invalid non-HTTPS canonical URL: ${canonicalUrl}`);
+    }
     const escapedCanonicalUrl = escapeHtml(canonicalUrl);
     const escapedTitle = escapeHtml(route.title);
     const escapedDesc = escapeHtml(route.description);
@@ -191,6 +194,7 @@ export function generateSeoRoutes() {
       const routeJsonLd = buildRouteJsonLd(baseJsonLd, route);
       const serializedLd = JSON.stringify(routeJsonLd, null, 2)
         .replace(/</g, '\\u003c')
+        .replace(/>/g, '\\u003e')
         .replace(/\u2028/g, '\\u2028')
         .replace(/\u2029/g, '\\u2029');
       html = html.replace(

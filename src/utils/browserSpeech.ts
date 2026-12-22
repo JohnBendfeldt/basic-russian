@@ -3,13 +3,8 @@
  */
 import { getLocalAudioUrl } from '../data/audioManifest';
 
-// Audio file mapping
-interface AudioFileMap {
-  [key: string]: string;
-}
-
 // Cache for audio lookups
-let audioFilesCache: AudioFileMap | null = null;
+let audioFilesCache: Map<string, string> | null = null;
 let audioFilesFetched = false;
 
 // Cache for successful voice lookups
@@ -90,33 +85,58 @@ const getAudioFileForText = async (text: string): Promise<string | null> => {
       const response = await fetch('/audio/index.json');
       if (response.ok) {
         const data = await response.json();
-        
-        // Build a map of text -> audio file path
-        audioFilesCache = {};
-        
-        // Map alphabet letters
-        if (data.files.alphabet) {
-          data.files.alphabet.forEach((file: any) => {
-            const letter = file.filename.replace('.mp3', '');
-            // Fix non-null assertion warning by checking if audioFilesCache exists
-            if (audioFilesCache) {
-              audioFilesCache[letter] = file.path;
-            }
-          });
-        }
-        
-        // Map examples, phrases, numbers, time and words
-        ['examples', 'phrases', 'numbers', 'time', 'words'].forEach(category => {
-          if (data.files[category]) {
-            data.files[category].forEach((file: any) => {
-              const word = file.filename.replace('.mp3', '').replace(/_/g, ' ');
-              // Fix non-null assertion warning by checking if audioFilesCache exists
-              if (audioFilesCache) {
-                audioFilesCache[word] = file.path;
+        const filesObj =
+          data && typeof data === 'object' && data.files && typeof data.files === 'object' && !Array.isArray(data.files)
+            ? (data.files as Record<string, unknown>)
+            : null;
+
+        if (filesObj) {
+          // Build a map of text -> audio file path
+          const cache = new Map<string, string>();
+
+          // Map alphabet letters
+          if (Array.isArray(filesObj.alphabet)) {
+            filesObj.alphabet.forEach((file: unknown) => {
+              if (!file || typeof file !== 'object') return;
+              const entry = file as { filename?: unknown; path?: unknown };
+              if (
+                typeof entry.filename !== 'string' ||
+                typeof entry.path !== 'string' ||
+                !entry.path.startsWith('/audio/')
+              ) {
+                return;
+              }
+              const letter = entry.filename.replace('.mp3', '');
+              if (letter) {
+                cache.set(letter, entry.path);
               }
             });
           }
-        });
+
+          // Map examples, phrases, numbers, time and words
+          ['examples', 'phrases', 'numbers', 'time', 'words'].forEach(category => {
+            const list = filesObj[category];
+            if (Array.isArray(list)) {
+              list.forEach((file: unknown) => {
+                if (!file || typeof file !== 'object') return;
+                const entry = file as { filename?: unknown; path?: unknown };
+                if (
+                  typeof entry.filename !== 'string' ||
+                  typeof entry.path !== 'string' ||
+                  !entry.path.startsWith('/audio/')
+                ) {
+                  return;
+                }
+                const word = entry.filename.replace('.mp3', '').replace(/_/g, ' ');
+                if (word) {
+                  cache.set(word, entry.path);
+                }
+              });
+            }
+          });
+
+          audioFilesCache = cache;
+        }
       }
     } catch (e) {
       // Could not load audio index, falling back to browser TTS
@@ -130,14 +150,16 @@ const getAudioFileForText = async (text: string): Promise<string | null> => {
     const normalizedText = text.toLowerCase().trim();
     
     // Exact match
-    if (audioFilesCache[normalizedText]) {
-      return audioFilesCache[normalizedText];
+    const exactMatch = audioFilesCache.get(normalizedText);
+    if (exactMatch) {
+      return exactMatch;
     }
 
     // Punctuation-stripped exact match (avoid substring matching single alphabet letters)
     const strippedText = normalizedText.replace(/[?!.,;:()]/g, '').replace(/\s+/g, ' ').trim();
-    if (strippedText && audioFilesCache[strippedText]) {
-      return audioFilesCache[strippedText];
+    const strippedMatch = strippedText ? audioFilesCache.get(strippedText) : undefined;
+    if (strippedMatch) {
+      return strippedMatch;
     }
   }
   

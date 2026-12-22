@@ -23,8 +23,12 @@ export default defineConfig({
               request.mode === 'navigate' &&
               url.origin === self.location.origin &&
               !url.searchParams.has('code') &&
+              !url.searchParams.has('state') &&
               !url.searchParams.has('error') &&
-              !url.searchParams.has('state'),
+              !url.searchParams.has('token') &&
+              !url.searchParams.has('access_token') &&
+              !url.searchParams.has('id_token') &&
+              !url.searchParams.has('refresh_token'),
             handler: 'NetworkFirst',
             options: {
               cacheName: 'html-cache',

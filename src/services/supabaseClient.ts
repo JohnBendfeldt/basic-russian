@@ -20,7 +20,7 @@ async function sha256Hex(input: string): Promise<string> {
 
 export const isSafeHttpsUrl = (value?: string | null): boolean => {
   if (!value || typeof value !== 'string') return false;
-  if (/[\r\n\0]/.test(value)) return false;
+  if (/[\u0000-\u001f\u007f]/.test(value)) return false;
   try {
     const parsed = new URL(value);
     if (parsed.protocol !== 'https:') return false;
@@ -110,12 +110,31 @@ const MAX_ID_TOKEN_LENGTH = 4096;
 export const consumeGoogleIdTokenFromHash = async (): Promise<void> => {
   if (!supabase || typeof window === 'undefined' || !window.location.hash) return;
   const rawHash = window.location.hash.substring(1);
-  if (!rawHash.includes('id_token=')) return;
+  if (!rawHash) return;
 
   const params = new URLSearchParams(rawHash);
   const idToken = params.get('id_token');
+  const oauthError = params.get('error');
   const returnedState = params.get('state');
-  if (!idToken || params.get('access_token')) return;
+
+  // Leave Supabase's own implicit access_token callback intact if ever present
+  if (params.get('access_token')) return;
+
+  // Handle Google OAuth error or bare state callback: clear stored state/nonce and scrub URL hash
+  if (!idToken) {
+    if (oauthError !== null || returnedState !== null || params.has('id_token')) {
+      try {
+        sessionStorage.removeItem(GOOGLE_NONCE_STORAGE_KEY);
+        sessionStorage.removeItem(GOOGLE_STATE_STORAGE_KEY);
+      } catch {
+        // ignore storage errors
+      }
+      if (typeof window.history?.replaceState === 'function') {
+        window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
+      }
+    }
+    return;
+  }
 
   let rawNonce: string | undefined;
   let expectedState: string | undefined;
@@ -197,6 +216,14 @@ export const signInWithGithub = async (): Promise<{ error: Error | null }> => {
  * Sign out user
  */
 export const signOutUser = async (): Promise<{ error: Error | null }> => {
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.removeItem(GOOGLE_NONCE_STORAGE_KEY);
+      sessionStorage.removeItem(GOOGLE_STATE_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
   if (!supabase) return { error: null };
   const { error } = await supabase.auth.signOut();
   return { error: error as Error | null };

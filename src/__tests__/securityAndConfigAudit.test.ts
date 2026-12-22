@@ -193,14 +193,20 @@ describe('Security Headers, CSP, HTML Script-Injection & PostgreSQL RLS Regressi
     });
 
     it('declares the unified Basic Language School Microsoft Entra ID applicationId', () => {
-      const associationPath = path.join(ROOT_DIR, 'public/well-known/microsoft-identity-association.json');
-      const association = JSON.parse(fs.readFileSync(associationPath, 'utf-8')) as {
-        associatedApplications: Array<{ applicationId: string }>;
-      };
-      expect(association.associatedApplications).toEqual([
-        { applicationId: 'a4ff7ff6-3e93-4ae9-9f42-76dda177d903' },
-      ]);
+      for (const relPath of [
+        'public/well-known/microsoft-identity-association.json',
+        'public/.well-known/microsoft-identity-association.json',
+      ]) {
+        const associationPath = path.join(ROOT_DIR, relPath);
+        const association = JSON.parse(fs.readFileSync(associationPath, 'utf-8')) as {
+          associatedApplications: Array<{ applicationId: string }>;
+        };
+        expect(association.associatedApplications).toEqual([
+          { applicationId: 'a4ff7ff6-3e93-4ae9-9f42-76dda177d903' },
+        ]);
+      }
       expect(fs.existsSync(path.join(ROOT_DIR, 'public/well-known/microsoft-identity-association'))).toBe(false);
+      expect(fs.existsSync(path.join(ROOT_DIR, 'public/.well-known/microsoft-identity-association'))).toBe(false);
     });
   });
 });

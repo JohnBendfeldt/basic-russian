@@ -76,7 +76,7 @@ const getLocalSessions = (): QuizSession[] => {
       if (!rawItem || typeof rawItem !== 'object' || Array.isArray(rawItem)) continue;
       const item = rawItem as Record<string, unknown>;
       const totalQuestions = typeof item.totalQuestions === 'number' ? clampInt(item.totalQuestions, 0, 500) : 0;
-      const score = typeof item.score === 'number' ? clampInt(item.score, 0, totalQuestions || 500) : 0;
+      const score = typeof item.score === 'number' ? clampInt(item.score, 0, totalQuestions) : 0;
       const percentage =
         typeof item.percentage === 'number'
           ? clampInt(item.percentage, 0, 100)
@@ -111,12 +111,12 @@ const saveLocalSessions = (sessions: QuizSession[]) => {
 const getLocalWordProgress = (): Record<string, WordProgress> => {
   try {
     const raw = localStorage.getItem(LOCAL_STORAGE_WORDS_KEY);
-    if (!raw) return {};
+    if (!raw) return Object.create(null);
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return {};
+      return Object.create(null);
     }
-    const safeRecord: Record<string, WordProgress> = {};
+    const safeRecord: Record<string, WordProgress> = Object.create(null);
     for (const [key, val] of Object.entries(parsed)) {
       if (!isSafeWordId(key) || !val || typeof val !== 'object' || Array.isArray(val)) continue;
       const item = val as Record<string, unknown>;
@@ -137,7 +137,7 @@ const getLocalWordProgress = (): Record<string, WordProgress> => {
     return safeRecord;
   } catch (err) {
     console.warn('Failed to parse local word progress:', err);
-    return {};
+    return Object.create(null);
   }
 };
 
