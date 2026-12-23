@@ -11,10 +11,10 @@ const PERSON_ID = 'https://johnbendfeldt.com/#person';
 const ROUTES = [
   {
     path: '/alphabet',
-    title: 'Russian Alphabet (Cyrillic) | Basic Russian',
+    title: 'Russian Alphabet (Cyrillic): 33 Letters & Free Audio',
     description:
-      'Learn the 33 letters of the Russian alphabet (Cyrillic) with pronunciation guides, audio examples, and transliteration. Free interactive Russian alphabet chart for beginners.',
-    heading: 'Russian Alphabet (Cyrillic)',
+      'Learn all 33 letters of the Russian Cyrillic alphabet with pronunciation guides, transliteration, example words, and free studio neural audio for beginners.',
+    heading: 'Russian Alphabet (Cyrillic) — All 33 Letters',
     summary:
       'Learn all 33 letters of the Russian Cyrillic alphabet with studio neural audio pronunciation, example words, and Latin transliteration.',
   },
@@ -29,16 +29,16 @@ const ROUTES = [
   },
   {
     path: '/numbers',
-    title: 'Russian Numbers & Time | Basic Russian',
+    title: 'Numbers in Russian (0–1,000): Free Chart & Native Audio',
     description:
-      'Learn Russian numbers and telling time with authentic native audio. Count in Russian from 0 to 1,000 and tell time accurately.',
-    heading: 'Russian Numbers (0–1,000)',
+      'Learn Russian numbers from 0 to 1,000 (1–100, tens & thousands) and telling time with Cyrillic, transliteration, and authentic native audio.',
+    heading: 'Russian Numbers (0–1,000) & Counting Guide',
     summary:
       'Learn how to count in Russian from 0 to 1,000 with studio neural audio pronunciation and transliteration guides.',
   },
   {
     path: '/time',
-    title: 'Russian Time & Telling Time | Basic Russian',
+    title: 'Russian Time & Telling Time: Free Guide & Audio',
     description:
       'Learn how to tell time in Russian with authentic native audio pronunciation. Hours, minutes, and practical time expressions for beginners.',
     heading: 'Telling Time in Russian',
@@ -64,6 +64,31 @@ const ROUTES = [
       'Test your Russian Cyrillic alphabet, phrases, numbers, time, and vocabulary with adaptive quizzes and an on-screen Cyrillic keyboard.',
   },
 ];
+
+const ROUTE_FAQS = {
+  '/alphabet': [
+    {
+      question: 'How many letters are in the Russian Cyrillic alphabet?',
+      answer: 'The modern Russian Cyrillic alphabet has 33 letters: 10 vowels, 21 consonants, and 2 modifier signs (hard sign ъ and soft sign ь).',
+    },
+    {
+      question: 'Can I hear native pronunciation for every Russian letter?',
+      answer: 'Yes. Every Cyrillic letter card includes native studio neural audio, Latin transliteration, and example vocabulary words.',
+    },
+  ],
+  '/numbers': [
+    {
+      question: 'How high can I learn to count in Russian here?',
+      answer: 'This free chart covers Russian numbers from 0 to 1,000, including 1–20, tens up to 100, and hundreds up to 1,000, with transliteration and audio.',
+    },
+  ],
+  '/time': [
+    {
+      question: 'How do you ask what time it is in Russian?',
+      answer: 'You can ask "Сколько времени?" (Skolko vremeni?) or "Который час?" (Kotory chas?), both covered with native audio in this guide.',
+    },
+  ],
+};
 
 const escapeHtml = (value) =>
   value
@@ -110,6 +135,22 @@ export function buildRouteJsonLd(baseJsonLd, route) {
     }
   );
 
+  const faqs = ROUTE_FAQS[route.path];
+  if (faqs && faqs.length > 0) {
+    graph.push({
+      '@type': 'FAQPage',
+      '@id': `${canonicalUrl}#faq`,
+      mainEntity: faqs.map((item) => ({
+        '@type': 'Question',
+        name: item.question,
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: item.answer,
+        },
+      })),
+    });
+  }
+
   return {
     ...baseJsonLd,
     '@graph': graph,
@@ -134,6 +175,31 @@ export function generateSeoRoutes() {
     const escapedCanonicalUrl = escapeHtml(canonicalUrl);
     const escapedTitle = escapeHtml(route.title);
     const escapedDesc = escapeHtml(route.description);
+
+    const navHtml = `      <nav aria-label="Lessons and resources">
+        <ul>
+          <li><a href="/">Basic Russian Home</a></li>
+          <li><a href="/alphabet">Russian Alphabet (Cyrillic)</a></li>
+          <li><a href="/phrases">Basic Russian Phrases</a></li>
+          <li><a href="/numbers">Russian Numbers</a></li>
+          <li><a href="/time">Telling Time in Russian</a></li>
+          <li><a href="/words">Common Russian Words</a></li>
+          <li><a href="/quiz">Russian Quiz</a></li>
+          <li><a href="/privacy">Privacy Policy</a></li>
+          <li><a href="/terms">Terms of Service</a></li>
+          <li><a href="https://basiclanguage.school/learn/ru/grammar">Russian Grammar Reference on Basic Language School</a></li>
+          <li><a href="https://basiclanguage.school/">Basic Language School – Learn 15 World Languages Free</a></li>
+          <li><a href="https://basicenglish.school/">Basic English – Free Online English for Beginners</a></li>
+          <li><a href="https://basicfrench.org/">Basic French – Free Online French for Beginners</a></li>
+        </ul>
+      </nav>`;
+
+    const staticShellHtml = `<main>
+      <h1>${escapeHtml(route.heading)}</h1>
+      <p>${escapeHtml(route.summary)}</p>
+      <p>Free online Russian course by <a href="https://johnbendfeldt.com/" rel="author">John Bendfeldt</a>.</p>
+${navHtml}
+    </main>`;
 
     let html = template
       .replace(/<title>[\s\S]*?<\/title>/i, () => `<title>${escapedTitle}</title>`)
@@ -170,24 +236,12 @@ export function generateSeoRoutes() {
         () => `<noscript>
       <h1>${escapeHtml(route.heading)}</h1>
       <p>${escapeHtml(route.summary)} Created by <a href="https://johnbendfeldt.com/" rel="author">John Bendfeldt</a>. Please enable JavaScript to use the full interactive app.</p>
-      <nav aria-label="Lessons and resources">
-        <ul>
-          <li><a href="/">Basic Russian Home</a></li>
-          <li><a href="/alphabet">Russian Alphabet (Cyrillic)</a></li>
-          <li><a href="/phrases">Basic Russian Phrases</a></li>
-          <li><a href="/numbers">Russian Numbers</a></li>
-          <li><a href="/time">Telling Time in Russian</a></li>
-          <li><a href="/words">Common Russian Words</a></li>
-          <li><a href="/quiz">Russian Quiz</a></li>
-          <li><a href="/privacy">Privacy Policy</a></li>
-          <li><a href="/terms">Terms of Service</a></li>
-          <li><a href="https://basiclanguage.school/learn/ru/grammar">Russian Grammar Reference on Basic Language School</a></li>
-          <li><a href="https://basiclanguage.school/">Basic Language School – Learn 15 World Languages Free</a></li>
-          <li><a href="https://basicenglish.school/">Basic English – Free Online English for Beginners</a></li>
-          <li><a href="https://basicfrench.org/">Basic French – Free Online French for Beginners</a></li>
-        </ul>
-      </nav>
+${navHtml}
     </noscript>`
+      )
+      .replace(
+        /<div\s+id="root"><\/div>/i,
+        () => `<div id="root">${staticShellHtml}</div>`
       );
 
     if (baseJsonLd) {
