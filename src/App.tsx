@@ -14,38 +14,52 @@ import russianData from './data/russianData';
 import { initVoices, cancelAllSpeech } from './utils/speech';
 
 // Map URL paths to section IDs and SEO metadata
+const HOME_META = {
+  title: 'Basic Russian | Free Online Russian for Beginners',
+  description:
+    'Learn basic Russian online for free. Study the Russian alphabet (Cyrillic), essential phrases, common words, numbers, and telling time with native audio pronunciation and interactive quizzes.',
+};
+
 const SECTION_META: Record<string, { title: string; description: string }> = {
   alphabet: {
-    title: 'Russian Alphabet (Cyrillic) | Basic Russian',
-    description: 'Learn the 33 letters of the Russian alphabet (Cyrillic) with pronunciation guides, audio examples, and transliteration. Free interactive Russian alphabet chart for beginners.',
+    title: 'Russian Alphabet (Cyrillic): 33 Letters & Free Audio',
+    description:
+      'Learn all 33 letters of the Russian Cyrillic alphabet with pronunciation guides, transliteration, example words, and free studio neural audio for beginners.',
   },
   phrases: {
     title: 'Basic Russian Phrases | Basic Russian',
-    description: 'Learn essential Russian phrases for beginners with audio pronunciation. Greetings, introductions, common expressions, and everyday Russian phrases with English translations.',
+    description:
+      'Learn essential Russian phrases for beginners with audio pronunciation. Greetings, introductions, common expressions, and everyday Russian phrases with English translations.',
   },
   numbers: {
-    title: 'Russian Numbers & Time | Basic Russian',
-    description: 'Learn Russian numbers and telling time with authentic native audio. Count in Russian from 0 to 1,000 and tell time accurately.',
+    title: 'Numbers in Russian (0–1,000): Free Chart & Native Audio',
+    description:
+      'Learn Russian numbers from 0 to 1,000 (1–100, tens & thousands) and telling time with Cyrillic, transliteration, and authentic native audio.',
   },
   time: {
-    title: 'Russian Time & Telling Time | Basic Russian',
-    description: 'Learn how to tell time in Russian with authentic native audio pronunciation. Hours, minutes, and practical time expressions for beginners.',
+    title: 'Russian Time & Telling Time: Free Guide & Audio',
+    description:
+      'Learn how to tell time in Russian with authentic native audio pronunciation. Hours, minutes, and practical time expressions for beginners.',
   },
   words: {
     title: 'Common Russian Words | Basic Russian',
-    description: 'Learn the most common Russian words with audio pronunciation and English translations. Build your Russian vocabulary with essential everyday words for beginners.',
+    description:
+      'Learn the most common Russian words with audio pronunciation and English translations. Build your Russian vocabulary with essential everyday words for beginners.',
   },
   quiz: {
     title: 'Russian Quiz | Basic Russian',
-    description: 'Test your Russian knowledge with interactive quizzes covering the alphabet, phrases, numbers, and vocabulary. Free Russian language practice for beginners.',
+    description:
+      'Test your Russian knowledge with interactive quizzes covering the alphabet, phrases, numbers, and vocabulary. Free Russian language practice for beginners.',
   },
   privacy: {
     title: 'Privacy Policy | Basic Russian',
-    description: 'Privacy Policy for Basic Russian (basicrussian.org). Learn how we handle your data, quiz progress, and account information with privacy and security.',
+    description:
+      'Privacy Policy for Basic Russian (basicrussian.org). Learn how we handle your data, quiz progress, and account information with privacy and security.',
   },
   terms: {
     title: 'Terms of Service | Basic Russian',
-    description: 'Terms of Service for Basic Russian (basicrussian.org). Free Russian language learning application terms and guidelines.',
+    description:
+      'Terms of Service for Basic Russian (basicrussian.org). Free Russian language learning application terms and guidelines.',
   },
 };
 
@@ -82,12 +96,12 @@ const getSectionFromPath = (): string => {
 
 const updateMeta = (section: string) => {
   const safeSection = hasOwn(SECTION_META, section) ? section : 'alphabet';
-  const meta = SECTION_META[safeSection];
   const currentPath = window.location.pathname.toLowerCase().replace(/\/+$/, '') || '/';
-  const canonicalUrl =
-    currentPath === '/' && safeSection === 'alphabet'
-      ? 'https://basicrussian.org/'
-      : `https://basicrussian.org${hasOwn(SECTION_TO_PATH, section) ? SECTION_TO_PATH[section] : '/alphabet'}`;
+  const isHomeRoute = currentPath === '/' && safeSection === 'alphabet';
+  const meta = isHomeRoute ? HOME_META : SECTION_META[safeSection];
+  const canonicalUrl = isHomeRoute
+    ? 'https://basicrussian.org/'
+    : `https://basicrussian.org${hasOwn(SECTION_TO_PATH, section) ? SECTION_TO_PATH[section] : '/alphabet'}`;
 
   document.title = meta.title;
   const descTag = document.querySelector('meta[name="description"]');
@@ -370,6 +384,30 @@ const App: React.FC = () => {
       />
       
       <footer>
+        <p className="footer-lesson-links">
+          {[
+            { id: 'alphabet', href: '/alphabet', label: 'Russian Alphabet' },
+            { id: 'phrases', href: '/phrases', label: 'Basic Phrases' },
+            { id: 'words', href: '/words', label: 'Common Words' },
+            { id: 'numbers', href: '/numbers', label: 'Russian Numbers' },
+            { id: 'time', href: '/time', label: 'Telling Time' },
+            { id: 'quiz', href: '/quiz', label: 'Practice Quiz' },
+          ].map((item, idx) => (
+            <React.Fragment key={item.id}>
+              {idx > 0 && ' · '}
+              <a
+                href={item.href}
+                className="footer-link"
+                onClick={(e) => {
+                  e.preventDefault();
+                  handleSectionChange(item.id);
+                }}
+              >
+                {item.label}
+              </a>
+            </React.Fragment>
+          ))}
+        </p>
         <p>
           © {new Date().getFullYear()} Basic Russian Learning · Created by{' '}
           <a

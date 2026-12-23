@@ -106,10 +106,13 @@ describe('SEO, Structured Data, Sitemap & Asset Integrity Audit', () => {
     });
     const webPage = routeLd['@graph'].find((n: { '@type': string }) => n['@type'] === 'WebPage');
     const breadcrumb = routeLd['@graph'].find((n: { '@type': string }) => n['@type'] === 'BreadcrumbList');
+    const faqPage = routeLd['@graph'].find((n: { '@type': string }) => n['@type'] === 'FAQPage');
     expect(webPage.url).toBe(`${BASE_URL}/alphabet`);
     expect(webPage.author).toEqual({ '@id': 'https://johnbendfeldt.com/#person' });
     expect(breadcrumb.itemListElement).toHaveLength(2);
     expect(breadcrumb.itemListElement[1].item).toBe(`${BASE_URL}/alphabet`);
+    expect(faqPage).toBeDefined();
+    expect(faqPage.mainEntity.length).toBeGreaterThanOrEqual(1);
   });
 
   it('never references non-existent public assets in index.html or manifest.json and keeps og-image optimized', () => {
