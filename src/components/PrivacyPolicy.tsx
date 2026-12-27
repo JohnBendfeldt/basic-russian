@@ -75,6 +75,7 @@ const PrivacyPolicy: React.FC<PrivacyPolicyProps> = ({ onNavigate }) => {
           <li><strong>Google Identity, Microsoft Entra ID &amp; GitHub OAuth:</strong> Used for secure single sign-on authentication.</li>
           <li><strong>Supabase:</strong> Provides managed PostgreSQL database hosting and OAuth session management.</li>
           <li><strong>Netlify:</strong> Provides global CDN web hosting, TLS termination, and HTTP security headers.</li>
+          <li><strong>Cloudflare Web Analytics:</strong> Provides privacy-first, cookieless aggregated traffic and performance metrics without cross-site tracking or advertising profiles.</li>
         </ul>
 
         <h3>6. Children’s Privacy</h3>
